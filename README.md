@@ -52,7 +52,7 @@ Restart your IDE or start a new agent session after installing. Skills are loade
 #### Cursor
 
 - Skills docs: [Cursor Agent Skills](https://docs.cursor.com/context/skills)
-- Invoke manually with `@excat-project-tracking` or rely on trigger phrases (see [Quick start](#quick-start))
+- Invoke manually with `@excat-project-tracking` or rely on trigger phrases (see [Trigger phrases](#trigger-phrases))
 - Optional hooks: see [Automatic session reminders](#automatic-session-reminders-optional)
 
 #### Claude Code
@@ -65,7 +65,7 @@ Restart your IDE or start a new agent session after installing. Skills are loade
 #### Windsurf
 
 - Skills docs: [Cascade Skills](https://docs.windsurf.com/windsurf/cascade/skills)
-- Invoke with `@excat-project-tracking` or let Cascade match trigger phrases from the skill description
+- Invoke with `@excat-project-tracking` or let Cascade match trigger phrases from the skill description (see [Trigger phrases](#trigger-phrases))
 - Use `.windsurf/skills/` for project-local skills committed with the repo
 - For behavioral nudges (e.g., "always close sessions"), add a short rule in `.windsurf/rules/` pointing at the skill
 
@@ -115,7 +115,7 @@ Restart Cursor if hooks do not load immediately.
 
 ### Without hooks
 
-Hooks are convenience, not requirement. The skill works fully without them — just use the trigger phrases below to open and close sessions manually.
+Hooks are convenience, not requirement. The skill works fully without them — just use the [trigger phrases](#trigger-phrases) to open and close sessions manually.
 
 ## Quick start
 
@@ -127,21 +127,139 @@ WORK    → log actions and problems as they happen
 CLOSE   → finalize journal → problems → time → metrics → context
 ```
 
-### Common phrases
-
-| You say | What happens |
-|---------|--------------|
-| "catch me up", "status", "where did we leave off" | Status briefing (+ open session if needed) |
-| "log session", "update journal" | Append actions to current session |
-| "update problem tracker" | Refresh `problems-reference.md` |
-| "time report", "weekly summary", "timesheet" | Regenerate `time-tracking.md` |
-| "close session" | Full close checklist (all derived files updated) |
-
 ### Typical first session
 
 1. **"Catch me up on this project"** — agent reads context and opens Session 001
 2. Work normally; the agent logs significant actions to the journal
 3. **"Close session"** — agent finalizes the entry and updates all derived files
+
+See [Trigger phrases](#trigger-phrases) for the full list of phrases this skill responds to.
+
+## Trigger phrases
+
+The agent matches your message against these phrases to pick a **mode**. You can use the exact wording below or close natural-language variants (e.g., "catch me up on this project" matches **catch me up**).
+
+You can also force the skill with `@excat-project-tracking` (Cursor, Windsurf) or by saying **"follow excat-project-tracking"** in any IDE.
+
+### Status mode — resume work, get oriented
+
+Use at **session start** or when returning after a break.
+
+| Say this | Agent does |
+|----------|------------|
+| **catch me up** | Reads `project-context.md`, recent journal, and Carry-Forward; gives a one-screen briefing |
+| **status** | Same as catch me up |
+| **status checkup** | Same; may optionally write `journal/status-checkup.md` |
+| **where did we leave off** | Same; emphasizes Resume Point / Carry-Forward |
+| **where are we** | Same as status |
+| **resume** | Same; opens a new session if none is open |
+| **daily summary** | Status briefing focused on today's progress (not a time report unless you also ask for hours) |
+
+If no session is open, status mode **opens one** (appends session header, sets `session-state.yaml` to `status: open`). If a session is already open, it **continues** that session — it does not start a duplicate.
+
+**Example prompts:**
+- "Catch me up on this project"
+- "Status — where did we leave off?"
+- "Resume work on the hero nav fix"
+
+---
+
+### Journal mode — log work in progress
+
+Use **during** an active session while you are still working.
+
+| Say this | Agent does |
+|----------|------------|
+| **journal** | Appends actions to the current session in `journal.md` |
+| **update journal** | Same |
+| **log session** | Same — logs actions to the *current* open session (not a full close) |
+
+The agent records specific actions (files, functions, results), time estimates, and any problems encountered. Requires an open session; if none is open, say **catch me up** first.
+
+**Example prompts:**
+- "Update the journal with what we just did"
+- "Log this session so far — we fixed the Lottie loader and updated tests"
+
+---
+
+### Problems mode — update the problem reference
+
+Use when you want the **problems index** refreshed, or when closing a session that had blockers.
+
+| Say this | Agent does |
+|----------|------------|
+| **update problem tracker** | Regenerates `journal/problems-reference.md` from journal Problems tables |
+| **review problems** | Same |
+| **how did we fix X** | Looks up problem X in journal + problems reference; updates reference if needed |
+
+Problems mode does **not** summarize actions or time — only problem patterns, resolutions, and prevention notes.
+
+**Example prompts:**
+- "Update the problem tracker from today's session"
+- "How did we fix the hero Lottie detection issue? Add it to the problem reference."
+
+---
+
+### Time mode — reports and hours
+
+Use for **hours, timesheets, and exports**. Compiles from `journal.md` only — never fabricates time.
+
+| Say this | Output |
+|----------|--------|
+| **time report** | Regenerates `journal/time-tracking.md` (daily report file) |
+| **compile time** | Same |
+| **project hours** | Same, or project total if no date specified |
+| **how much time today** | Quick reply in chat (does not write a file) |
+| **weekly summary** | Weekly rollup for the current or requested date range |
+| **this week** | Same as weekly summary |
+| **timesheet** | Structured table or CSV export |
+| **CSV** / **export** | CSV format for invoicing or external tools |
+| **approval** / **for billing** / **sign-off** | Approval-ready report with certification block |
+
+Time mode runs automatically as part of **close session**, but you can invoke it anytime without closing.
+
+**Example prompts:**
+- "Time report for today"
+- "How much time did we spend this week?"
+- "Export a CSV timesheet for billing approval"
+
+---
+
+### Close session — full end-of-session checklist
+
+Use when you are **done working** for now. Runs all modes in order.
+
+| Say this | Agent does |
+|----------|------------|
+| **close session** | Full close checklist: finalize journal → index → context → problems → time → metrics → clear `session-state.yaml` |
+| **closing out** / **closing out work** | Same |
+| End of session (implicit) | Same when you indicate you are finished |
+
+**Disambiguation:** **log session** during work = journal mode (append actions). **log session** when finishing = close checklist. If ambiguous, say **close session** explicitly.
+
+**Example prompts:**
+- "Close session — we're done for today"
+- "Closing out work, finalize the journal and time report"
+
+---
+
+### Quick reference
+
+| Mode | Primary trigger phrases |
+|------|-------------------------|
+| **Status** | catch me up, status, status checkup, where did we leave off, where are we, resume, daily summary |
+| **Journal** | journal, update journal, log session *(during work)* |
+| **Problems** | update problem tracker, review problems, how did we fix … |
+| **Time** | time report, compile time, project hours, how much time today, weekly summary, this week, timesheet, CSV, export, approval, for billing, sign-off |
+| **Close** | close session, closing out, closing out work |
+
+### What this skill does not respond to
+
+These are **out of scope** unless you combine them with a trigger above:
+
+- General coding tasks with no tracking intent (e.g., "fix this bug" — unless you also say "update journal")
+- Time from sources outside the journal (calendar, Slack, memory) — say **"normalize these notes"** or add entries to the journal first; the skill flags inferred time as `needs clarification`
+- Editing past journal sessions — the journal is append-only; corrections go in the current session
 
 ## Journal directory
 
@@ -169,6 +287,8 @@ default_margin_pct: 10
 | `status-checkup.md` | Optional briefing snapshot | Status mode |
 
 ## Modes
+
+Each mode maps to the [trigger phrases](#trigger-phrases) above.
 
 | Mode | When | Reads | Writes |
 |------|------|-------|--------|
